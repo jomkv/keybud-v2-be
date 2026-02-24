@@ -30,6 +30,8 @@ model User {
   reposts                  StatusRepost[]
   sentMessages             Message[]            @relation("SentMessages")
   conversationParticipants ConversationMember[]
+  receivedNotifications    Notification[]       @relation("ReceivedNotifications")
+  sentNotifications        Notification[]       @relation("SentNotifications")
 }
 
 model UserSetting {
@@ -69,9 +71,10 @@ model Status {
   parent   Status?  @relation("StatusReplies", fields: [parentId], references: [id])
   comments Status[] @relation("StatusReplies")
 
-  attachments Attachment[]
-  stars       StatusStar[]
-  reposts     StatusRepost[]
+  attachments   Attachment[]
+  stars         StatusStar[]
+  reposts       StatusRepost[]
+  notifications Notification[]
 }
 
 model Attachment {
@@ -152,4 +155,25 @@ model ConversationMember {
 enum ConversationType {
   DIRECT
   GROUP
+}
+
+model Notification {
+  id          Int              @id @default(autoincrement())
+  recipientId Int
+  senderId    Int
+  statusId    Int?
+  type        NotificationType
+  createdAt   DateTime         @default(now())
+
+  // Relations
+  recipient User    @relation("ReceivedNotifications", fields: [recipientId], references: [id])
+  sender    User    @relation("SentNotifications", fields: [senderId], references: [id])
+  status    Status? @relation(fields: [statusId], references: [id])
+}
+
+enum NotificationType {
+  STATUS_STAR
+  STATUS_REPOST
+  STATUS_COMMENT
+  USER_FOLLOW
 }
