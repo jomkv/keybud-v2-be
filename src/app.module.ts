@@ -12,6 +12,7 @@ import { StatusModule } from './api/status/status.module';
 import { MessageModule } from './api/message/message.module';
 import { ConversationModule } from './api/conversation/conversation.module';
 import { SearchModule } from './api/search/search.module';
+import { NotificationModule } from './api/notification/notification.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { SearchModule } from './api/search/search.module';
     MessageModule,
     ConversationModule,
     SearchModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [
