@@ -12,6 +12,33 @@ export class ConversationService {
     private readonly messageService: MessageService,
   ) {}
 
+  async getExistingConversationId(memberIds: number[]): Promise<number | null> {
+    // Find all conversations that have all the memberIds
+    const conversations = await this.prismaService.conversation.findMany({
+      where: {
+        members: {
+          every: {
+            userId: { in: memberIds },
+          },
+        },
+      },
+      include: {
+        members: true,
+      },
+    });
+
+    // Filter to only those with exactly the same members (no extras)
+    const match = conversations.find(
+      (
+        convo, // Must be same length and must have every member id
+      ) =>
+        convo.members.length === memberIds.length &&
+        memberIds.every((id) => convo.members.some((m) => m.userId === id)),
+    );
+
+    return match ? match.id : null;
+  }
+
   async create(
     createConversationDto: CreateConversationDto,
     userId: number,

@@ -10,6 +10,7 @@ import {
   Query,
   ParseIntPipe,
   Delete,
+  ConflictException,
 } from '@nestjs/common';
 import { ConversationService } from './conversation.service';
 import { CreateConversationDto } from './dto/create-conversation.dto';
@@ -25,7 +26,9 @@ export class ConversationController {
   ) {}
 
   @Post()
-  create(@Body(ValidationPipe) createConversationDto: CreateConversationDto) {
+  async create(
+    @Body(ValidationPipe) createConversationDto: CreateConversationDto,
+  ) {
     const user = this.requestService.getUser();
 
     // If user is not part of members
@@ -35,7 +38,22 @@ export class ConversationController {
       );
     }
 
-    return this.conversationService.create(createConversationDto, user.id);
+    const existingConversationId =
+      await this.conversationService.getExistingConversationId(
+        createConversationDto.memberIds,
+      );
+
+    if (existingConversationId) {
+      throw new ConflictException({
+        message: 'A conversation with these members already exists',
+        existingConversationId,
+      });
+    }
+
+    return await this.conversationService.create(
+      createConversationDto,
+      user.id,
+    );
   }
 
   @Delete(':id')
