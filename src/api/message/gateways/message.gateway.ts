@@ -1,7 +1,6 @@
 import {
   ConnectedSocket,
   MessageBody,
-  OnGatewayDisconnect,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -15,23 +14,30 @@ import {
   MessageClientToServerEvents,
   MessageServerToClientEvents,
 } from '@jomkv/keybud-v2-contracts';
+import { BaseGateway } from 'src/shared/gateways/base.gateway';
 
 @WebSocketGateway({
   namespace: 'message',
   cors: { origin: '*', credentials: true },
 })
-export class MessageGateway implements OnGatewayDisconnect {
+export class MessageGateway extends BaseGateway {
+  constructor(protected readonly redisService: RedisService) {
+    super(redisService);
+  }
+
   @WebSocketServer()
   server: Server<MessageClientToServerEvents, MessageServerToClientEvents>;
 
-  constructor(private readonly redisService: RedisService) {}
+  protected get subscribeEventName(): string {
+    return MESSAGE_EVENT_NAMES.SUBSCRIBE;
+  }
 
-  async handleDisconnect(socket: Socket) {
-    const userId: string | null = await this.getUserBySocket(socket.id);
+  protected getUserToSocketKey(userId: string): string {
+    return REDIS_KEYS.MESSAGE.USER_TO_SOCKET(+userId);
+  }
 
-    if (userId) {
-      await this.cleanupSession(userId, socket.id);
-    }
+  protected getSocketToUserKey(socketId: string): string {
+    return REDIS_KEYS.MESSAGE.SOCKET_TO_USER(socketId);
   }
 
   @SubscribeMessage(MESSAGE_EVENT_NAMES.SUBSCRIBE)
@@ -39,72 +45,8 @@ export class MessageGateway implements OnGatewayDisconnect {
     @ConnectedSocket() socket: Socket,
     @MessageBody('userId') userId: string,
   ) {
-    // User -> Socket
-    await this.redisService.set(
-      REDIS_KEYS.MESSAGE.USER_TO_SOCKET(+userId),
-      socket.id,
-    );
-
-    // Socket - User
-    await this.redisService.set(
-      REDIS_KEYS.MESSAGE.SOCKET_TO_USER(socket.id),
-      userId,
-    );
-
-    console.info(`Message Session Started: ${userId}`);
-  }
-
-  /**
-   * Get a socketId by userId.
-   *
-   * @param {string} userId
-   * @returns {Promise<string | null>} socketId
-   */
-  private async getSocketByUser(userId: string): Promise<string | null> {
-    try {
-      return await this.redisService.get(
-        REDIS_KEYS.MESSAGE.USER_TO_SOCKET(+userId),
-      );
-    } catch (error) {
-      console.error('Failed to get socket by user ID:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Get multiple socketIds by multiple userIds.
-   *
-   * @param {string[]} userIds
-   * @returns {Promise<number[]>} socketId
-   */
-  private async getSocketsByUsers(userIds: number[]): Promise<string[]> {
-    try {
-      return (
-        await this.redisService.getMany(
-          userIds.map((id) => REDIS_KEYS.MESSAGE.USER_TO_SOCKET(id)),
-        )
-      ).filter((socketId) => socketId !== null);
-    } catch (error) {
-      console.error('Failed to get socket by user ID:', error);
-      return [];
-    }
-  }
-
-  /**
-   * Get a userId by sessionId.
-   *
-   * @param {string} userId
-   * @returns {Promise<string | null>} socketId
-   */
-  private async getUserBySocket(socketId: string): Promise<string | null> {
-    try {
-      return await this.redisService.get(
-        REDIS_KEYS.MESSAGE.SOCKET_TO_USER(socketId),
-      );
-    } catch (error) {
-      console.error('Failed to get user by socket ID:', error);
-      return null;
-    }
+    // Delegate to base class logic
+    await this.handleSessionRegisterBase(socket, String(userId));
   }
 
   /**
@@ -119,7 +61,9 @@ export class MessageGateway implements OnGatewayDisconnect {
     userIds: number[],
   ): Promise<boolean> {
     try {
-      const socketIds: string[] = await this.getSocketsByUsers(userIds);
+      const userIdStrings: string[] = userIds.map((id) => String(id));
+
+      const socketIds: string[] = await this.getSocketsByUsers(userIdStrings);
 
       this.server
         .to(socketIds)
@@ -129,29 +73,6 @@ export class MessageGateway implements OnGatewayDisconnect {
     } catch (error) {
       console.error(`Failed to emit to users ${newMessage.id}:`, error);
       return false;
-    }
-  }
-
-  /**
-   * Cleans up session mappings from Redis.
-   *
-   * @param {string} userId - The user ID to clean up
-   * @param {string} socketId - The socket ID to clean up
-   */
-  private async cleanupSession(
-    userId: string,
-    socketId: string,
-  ): Promise<void> {
-    try {
-      await this.redisService.delete(
-        REDIS_KEYS.MESSAGE.USER_TO_SOCKET(+userId),
-      );
-      await this.redisService.delete(
-        REDIS_KEYS.MESSAGE.SOCKET_TO_USER(socketId),
-      );
-      console.info(`Session cleanup completed: ${userId}`);
-    } catch (error) {
-      console.error('Failed to cleanup session:', error);
     }
   }
 }
