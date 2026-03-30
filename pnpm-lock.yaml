@@ -15,8 +15,8 @@ importers:
         specifier: ^3.970.0
         version: 3.978.0
       '@jomkv/keybud-v2-contracts':
-        specifier: ^1.0.6
-        version: 1.0.6
+        specifier: ^2.0.0
+        version: 2.0.0
       '@nestjs/common':
         specifier: ^11.1.12
         version: 11.1.12(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -53,6 +53,9 @@ importers:
       ioredis:
         specifier: ^5.9.2
         version: 5.9.2
+      keybud-contracts-local:
+        specifier: file:..\keybud-v2-contracts
+        version: '@jomkv/keybud-v2-contracts@file:../keybud-v2-contracts'
       passport-google-oauth20:
         specifier: ^2.0.0
         version: 2.0.0
@@ -674,8 +677,11 @@ packages:
     resolution: {integrity: sha512-u3UPsIilWKOM3F9CXtrG8LEJmNxwoCQC/XVj4IKYXvvpx7QIi/Kg1LI5uDmDpKlac62NUtX7eLjRh+jVZcLOzw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
 
-  '@jomkv/keybud-v2-contracts@1.0.6':
-    resolution: {integrity: sha512-bI3thDkPnlHOo5y9BmvMbgm/LSW5p/mA+AF04THGBM1MYyP7Qk+lWPR4bbFlKzZyY6JDC6ZTM3jZkSufV2BNFw==}
+  '@jomkv/keybud-v2-contracts@2.0.0':
+    resolution: {integrity: sha512-mifOfT3HePa8C9CizLG9LBXlkXaaTXL1w8yfPE7oBaWSlUBGFGqK1f/5NjE6LwNxLVzmQwTIWp9jSYOnvdpOcw==}
+
+  '@jomkv/keybud-v2-contracts@file:../keybud-v2-contracts':
+    resolution: {directory: ../keybud-v2-contracts, type: directory}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4900,7 +4906,9 @@ snapshots:
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
-  '@jomkv/keybud-v2-contracts@1.0.6': {}
+  '@jomkv/keybud-v2-contracts@2.0.0': {}
+
+  '@jomkv/keybud-v2-contracts@file:../keybud-v2-contracts': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
