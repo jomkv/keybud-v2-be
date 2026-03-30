@@ -8,4 +8,9 @@ export const REDIS_KEYS = {
     USER_TO_SOCKET: (userId: number) => `message:user:${userId}`,
     SOCKET_TO_USER: (socketId: string) => `message:socket:${socketId}`,
   },
+
+  NOTIFICATION: {
+    USER_TO_SOCKET: (userId: number) => `notification:user:${userId}`,
+    SOCKET_TO_USER: (socketId: string) => `notification:socket:${socketId}`,
+  },
 } as const;
