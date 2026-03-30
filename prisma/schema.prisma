@@ -19,6 +19,7 @@ model User {
   googleId   String      @unique
   username   String      @unique
   email      String      @unique
+  bio        String?
   switchType SwitchType?
 
   // Relations
