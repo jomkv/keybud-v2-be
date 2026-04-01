@@ -197,6 +197,29 @@ export class MessageService {
   }
 
   /**
+   * Retrieves the user IDs of all members in a given conversation.
+   *
+   * @param {number} conversationId - The ID of the conversation to fetch member user IDs for.
+   * @returns {Promise<number[]>} An array of user IDs belonging to the conversation.
+   *
+   * @example
+   * const memberIds = await getConversationMemberIds(123);
+   * // memberIds might be: [1, 2, 3]
+   */
+  public async getConversationMemberIds(
+    conversationId: number,
+  ): Promise<number[]> {
+    const conversationMembers =
+      await this.prismaService.conversationMember.findMany({
+        where: {
+          conversationId: conversationId,
+        },
+      });
+
+    return conversationMembers.map((member) => member.userId);
+  }
+
+  /**
    * Creates a new message in a conversation with automatic content encryption
    *
    * @param {CreateMessageDto} createMessageDto - DTO containing message content and conversation ID
@@ -228,7 +251,14 @@ export class MessageService {
         content: createMessageDto.content,
       };
 
-      await this.emitNewMessage(rawNewMessage);
+      const conversationMemberIds = await this.getConversationMemberIds(
+        +createMessageDto.conversationId,
+      );
+
+      this.messageGateway.emitNewMessageToUsers(
+        rawNewMessage,
+        conversationMemberIds,
+      );
 
       return rawNewMessage;
     } catch (error) {
@@ -240,29 +270,6 @@ export class MessageService {
       }
 
       throw error;
-    }
-  }
-
-  async emitNewMessage(newMessage: Message): Promise<void> {
-    try {
-      const conversationMembers =
-        await this.prismaService.conversation.findUnique({
-          where: {
-            id: newMessage.conversationId,
-          },
-          select: {
-            members: true,
-          },
-        });
-
-      // Convert userIds to their equivalent redis User->Socket key
-      const userIds = conversationMembers.members.map(
-        (member) => member.userId,
-      );
-
-      await this.messageGateway.emitNewMessageToUsers(newMessage, userIds);
-    } catch (error) {
-      // Do nothing
     }
   }
 }
