@@ -664,7 +664,7 @@ export class StatusService {
     }
 
     try {
-      await this.prismaService.$transaction(async (tx) => {
+      return await this.prismaService.$transaction(async (tx) => {
         const newStatusStar = await tx.statusStar.create({
           data: {
             userId: userId,
@@ -674,13 +674,6 @@ export class StatusService {
             status: {
               select: {
                 userId: true,
-              },
-            },
-            user: {
-              select: {
-                id: true,
-                username: true,
-                bio: true,
               },
             },
           },
@@ -724,10 +717,31 @@ export class StatusService {
       );
     }
 
-    return await this.prismaService.statusStar.delete({
-      where: {
-        id: existingStar.id,
-      },
+    return await this.prismaService.$transaction(async (tx) => {
+      const deletedStatusStar = await tx.statusStar.delete({
+        where: {
+          id: existingStar.id,
+        },
+        include: {
+          status: {
+            select: {
+              userId: true,
+            },
+          },
+        },
+      });
+
+      await this.notificationService.deleteIfExisting(
+        {
+          recipientId: deletedStatusStar.status.userId,
+          senderId: deletedStatusStar.userId,
+          type: NotificationType.STATUS_STAR,
+          statusId: statusId,
+        },
+        tx,
+      );
+
+      return deletedStatusStar;
     });
   }
 

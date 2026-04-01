@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NotificationType, Prisma } from '@prisma/client';
+import { Notification, NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationGateway } from './gateways/notification.gateway';
 
@@ -18,7 +18,7 @@ type UserFollowNotification = NotificationBase & {
   statusId?: never; // forbidden
 };
 
-type CreateNotificationInput = StatusNotification | UserFollowNotification;
+type NotificationInput = StatusNotification | UserFollowNotification;
 
 export type PopulatedNotification = Prisma.NotificationGetPayload<{
   include: {
@@ -49,7 +49,7 @@ export class NotificationService {
   /**
    * Creates a new notification in the database and emits it via the notification gateway.
    *
-   * @param {CreateNotificationInput} input - The data required to create the notification.
+   * @param {NotificationInput} input - The data required to create the notification.
    * @param {Prisma.TransactionClient} [client=this.prismaService] - Optional Prisma transaction client for transactional operations.
    * @returns {Promise<PopulatedNotification>} The newly created notification with populated status and sender fields.
    * @throws {Error} If statusId is required but not provided for the notification type.
@@ -63,9 +63,9 @@ export class NotificationService {
    * });
    */
   async create(
-    input: CreateNotificationInput,
+    input: NotificationInput,
     client: Prisma.TransactionClient = this.prismaService,
-  ) {
+  ): Promise<PopulatedNotification> {
     const { recipientId, senderId, type, statusId } = input;
 
     if (type !== NotificationType.USER_FOLLOW && statusId === null) {
@@ -100,5 +100,53 @@ export class NotificationService {
     this.notificationGateway.emitNewNotification(newNotification);
 
     return newNotification;
+  }
+
+  /**
+   * Deletes an existing notification matching the given input, if it exists, and emits a delete event via the notification gateway.
+   *
+   * @param {NotificationInput} input - The data used to find the notification to delete.
+   * @param {Prisma.TransactionClient} [client=this.prismaService] - Optional Prisma transaction client for transactional operations.
+   * @returns {Promise<Notification | null>} The deleted notification if found and deleted, otherwise null.
+   * @throws {Error} If statusId is required but not provided for the notification type.
+   *
+   * @example
+   * const deleted = await notificationService.deleteIfExisting({
+   *   recipientId: 1,
+   *   senderId: 2,
+   *   type: 'STATUS_LIKE',
+   *   statusId: 123,
+   * });
+   */
+  async deleteIfExisting(
+    input: NotificationInput,
+    client: Prisma.TransactionClient = this.prismaService,
+  ): Promise<Notification | null> {
+    const { recipientId, senderId, type, statusId } = input;
+
+    if (type !== NotificationType.USER_FOLLOW && !statusId) {
+      throw new Error('statusId is required for this notification type');
+    }
+
+    const existingNotification: Notification | null =
+      await client.notification.findFirst({
+        where: {
+          ...input,
+        },
+      });
+
+    if (!existingNotification) {
+      return null;
+    }
+
+    const deletedNotification = await client.notification.delete({
+      where: {
+        id: existingNotification.id,
+      },
+    });
+
+    this.notificationGateway.emitDeleteNotification(deletedNotification);
+
+    return deletedNotification;
   }
 }
