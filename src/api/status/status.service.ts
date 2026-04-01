@@ -11,12 +11,13 @@ import { extname } from 'path';
 import { createHash } from 'crypto';
 import { UploadService } from 'src/upload/upload.service';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
-import { Attachment, Prisma, Status } from '@prisma/client';
+import { Attachment, NotificationType, Prisma, Status } from '@prisma/client';
 import { RedisService } from 'src/redis/redis.service';
 import { REDIS_KEYS } from 'src/shared/redis-keys';
 import EnvironmentVariables from 'src/shared/env-variables';
 import { getSignedUrl } from '@aws-sdk/cloudfront-signer';
 import { CONSTANTS } from 'src/shared/constants';
+import { NotificationService } from '../notification/notification.service';
 
 type RawStatus = Prisma.StatusGetPayload<{
   include: ReturnType<StatusService['getStatusQueryInclude']>;
@@ -39,6 +40,7 @@ export class StatusService {
     private readonly prismaService: PrismaService,
     private readonly uploadService: UploadService,
     private readonly redisService: RedisService,
+    private readonly notificationService: NotificationService,
   ) {}
   private readonly KEY_PAIR_ID = EnvironmentVariables.cloudfrontKeyPairId;
   private readonly PRIVATE_KEY = EnvironmentVariables.cloudfrontPrivateKey;
@@ -662,11 +664,39 @@ export class StatusService {
     }
 
     try {
-      return await this.prismaService.statusStar.create({
-        data: {
-          userId: userId,
-          statusId: statusId,
-        },
+      await this.prismaService.$transaction(async (tx) => {
+        const newStatusStar = await tx.statusStar.create({
+          data: {
+            userId: userId,
+            statusId: statusId,
+          },
+          include: {
+            status: {
+              select: {
+                userId: true,
+              },
+            },
+            user: {
+              select: {
+                id: true,
+                username: true,
+                bio: true,
+              },
+            },
+          },
+        });
+
+        await this.notificationService.create(
+          {
+            recipientId: newStatusStar.status.userId,
+            senderId: userId,
+            type: NotificationType.STATUS_STAR,
+            statusId: statusId,
+          },
+          tx,
+        );
+
+        return newStatusStar;
       });
     } catch (error) {
       if (

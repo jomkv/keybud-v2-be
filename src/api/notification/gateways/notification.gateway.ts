@@ -9,11 +9,14 @@ import { Server, Socket } from 'socket.io';
 import { RedisService } from 'src/redis/redis.service';
 import { REDIS_KEYS } from 'src/shared/redis-keys';
 import {
+  NewNotificationPayload,
   NOTIFICATION_EVENT_NAMES,
   NotificationClientToServerEvents,
   NotificationServerToClientEvents,
 } from '@jomkv/keybud-v2-contracts';
 import { BaseGateway } from 'src/shared/gateways/base.gateway';
+import { Notification, NotificationType } from '@prisma/client';
+import { PopulatedNotification } from '../notification.service';
 
 @WebSocketGateway({
   namespace: 'notification',
@@ -49,5 +52,49 @@ export class NotificationGateway extends BaseGateway {
   ) {
     // Delegate to base class logic
     await this.handleSessionRegisterBase(socket, String(userId));
+  }
+
+  async emitNewNotification(
+    newNotification: PopulatedNotification,
+  ): Promise<boolean> {
+    try {
+      const payload: NewNotificationPayload = {
+        recipientId: newNotification.recipientId,
+        type: newNotification.type,
+        sender: {
+          userId: newNotification.sender.id,
+          username: newNotification.sender.username,
+          bio: newNotification.sender.bio,
+        },
+        createdAt: newNotification.createdAt,
+      };
+
+      if (
+        newNotification.type !== NotificationType.USER_FOLLOW &&
+        payload.status
+      ) {
+        payload.status = {
+          id: newNotification.status.id,
+          title: newNotification.status.title,
+          description: newNotification.status.description,
+        };
+      }
+
+      const receiverSocket = await this.getSocketByUser(
+        String(newNotification.recipientId),
+      );
+
+      this.server
+        .to(receiverSocket)
+        .emit(NOTIFICATION_EVENT_NAMES.NEW_NOTIFICATION, payload);
+
+      return true;
+    } catch (error) {
+      console.error(
+        `Failed to emit notification to user ${newNotification.recipientId}:`,
+        error,
+      );
+      return false;
+    }
   }
 }
