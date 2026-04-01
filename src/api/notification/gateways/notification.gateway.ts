@@ -58,7 +58,17 @@ export class NotificationGateway extends BaseGateway {
     newNotification: PopulatedNotification,
   ): Promise<boolean> {
     try {
+      const receiverSocket: string | null = await this.getSocketByUser(
+        String(newNotification.recipientId),
+      );
+
+      // Immediate return if no receiver socket found
+      if (!receiverSocket) {
+        return true;
+      }
+
       const payload: NewNotificationPayload = {
+        notificationId: newNotification.id,
         recipientId: newNotification.recipientId,
         type: newNotification.type,
         sender: {
@@ -80,10 +90,6 @@ export class NotificationGateway extends BaseGateway {
         };
       }
 
-      const receiverSocket = await this.getSocketByUser(
-        String(newNotification.recipientId),
-      );
-
       this.server
         .to(receiverSocket)
         .emit(NOTIFICATION_EVENT_NAMES.NEW_NOTIFICATION, payload);
@@ -92,6 +98,36 @@ export class NotificationGateway extends BaseGateway {
     } catch (error) {
       console.error(
         `Failed to emit notification to user ${newNotification.recipientId}:`,
+        error,
+      );
+      return false;
+    }
+  }
+
+  async emitDeleteNotification(
+    deletedNotification: Notification,
+  ): Promise<boolean> {
+    try {
+      const receiverSocket = await this.getSocketByUser(
+        String(deletedNotification.recipientId),
+      );
+
+      // Immediate return if no receiver socket found
+      if (!receiverSocket) {
+        console.log('here');
+        return true;
+      }
+
+      this.server
+        .to(receiverSocket)
+        .emit(NOTIFICATION_EVENT_NAMES.DELETE_NOTIFACTION, {
+          notificationId: deletedNotification.id,
+        });
+
+      return true;
+    } catch (error) {
+      console.error(
+        `Failed to emit delete notification to user ${deletedNotification.recipientId}:`,
         error,
       );
       return false;
