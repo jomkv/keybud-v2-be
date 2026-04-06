@@ -54,40 +54,15 @@ export class NotificationGateway extends BaseGateway {
     await this.handleSessionRegisterBase(socket, String(userId));
   }
 
-  async emitNewNotification(
-    newNotification: PopulatedNotification,
-  ): Promise<boolean> {
+  async emitNewNotification(payload: NewNotificationPayload): Promise<boolean> {
     try {
       const receiverSocket: string | null = await this.getSocketByUser(
-        String(newNotification.recipientId),
+        String(payload.recipientId),
       );
 
       // Immediate return if no receiver socket found
       if (!receiverSocket) {
         return true;
-      }
-
-      const payload: NewNotificationPayload = {
-        notificationId: newNotification.id,
-        recipientId: newNotification.recipientId,
-        type: newNotification.type,
-        sender: {
-          userId: newNotification.sender.id,
-          username: newNotification.sender.username,
-          bio: newNotification.sender.bio,
-        },
-        createdAt: newNotification.createdAt,
-      };
-
-      if (
-        newNotification.type !== NotificationType.USER_FOLLOW &&
-        payload.status
-      ) {
-        payload.status = {
-          id: newNotification.status.id,
-          title: newNotification.status.title,
-          description: newNotification.status.description,
-        };
       }
 
       this.server
@@ -97,7 +72,7 @@ export class NotificationGateway extends BaseGateway {
       return true;
     } catch (error) {
       console.error(
-        `Failed to emit notification to user ${newNotification.recipientId}:`,
+        `Failed to emit notification to user ${payload.recipientId}:`,
         error,
       );
       return false;

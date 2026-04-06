@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Notification, NotificationType, Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationGateway } from './gateways/notification.gateway';
+import { NewNotificationPayload } from '@jomkv/keybud-v2-contracts';
 
 type NotificationBase = {
   recipientId: number;
@@ -46,6 +47,67 @@ export class NotificationService {
     private readonly notificationGateway: NotificationGateway,
   ) {}
 
+  private getNotificationQueryInclude(): Prisma.NotificationInclude {
+    return {
+      status: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+        },
+      },
+      sender: {
+        select: {
+          id: true,
+          username: true,
+          bio: true,
+        },
+      },
+    };
+  }
+
+  private buildPayload(
+    populatedNotif: PopulatedNotification,
+  ): NewNotificationPayload {
+    const payload: NewNotificationPayload = {
+      notificationId: populatedNotif.id,
+      recipientId: populatedNotif.recipientId,
+      type: populatedNotif.type,
+      sender: {
+        userId: populatedNotif.sender.id,
+        username: populatedNotif.sender.username,
+        bio: populatedNotif.sender.bio,
+      },
+      createdAt: populatedNotif.createdAt,
+    };
+
+    if (
+      populatedNotif.type !== NotificationType.USER_FOLLOW &&
+      populatedNotif.status
+    ) {
+      payload.status = {
+        id: populatedNotif.status.id,
+        title: populatedNotif.status.title,
+        description: populatedNotif.status.description,
+      };
+    }
+
+    return payload;
+  }
+
+  async getAll(userId: number): Promise<NewNotificationPayload[]> {
+    const userNotifs = await this.prismaService.notification.findMany({
+      where: { recipientId: userId },
+      include: this.getNotificationQueryInclude(),
+    });
+
+    const userNotifPayloads: NewNotificationPayload[] = userNotifs.map(
+      (notif) => this.buildPayload(notif),
+    );
+
+    return userNotifPayloads;
+  }
+
   /**
    * Creates a new notification in the database and emits it via the notification gateway.
    *
@@ -66,7 +128,7 @@ export class NotificationService {
     input: NotificationInput,
     client: Prisma.TransactionClient = this.prismaService,
   ): Promise<PopulatedNotification> {
-    const { recipientId, senderId, type, statusId } = input;
+    const { type, statusId } = input;
 
     if (type !== NotificationType.USER_FOLLOW && statusId === null) {
       throw new Error('statusId is required for this notification type');
@@ -79,25 +141,12 @@ export class NotificationService {
           ...input,
           statusId: statusId ? statusId : null,
         },
-        include: {
-          status: {
-            select: {
-              id: true,
-              title: true,
-              description: true,
-            },
-          },
-          sender: {
-            select: {
-              id: true,
-              username: true,
-              bio: true,
-            },
-          },
-        },
+        include: this.getNotificationQueryInclude(),
       });
 
-    this.notificationGateway.emitNewNotification(newNotification);
+    this.notificationGateway.emitNewNotification(
+      this.buildPayload(newNotification),
+    );
 
     return newNotification;
   }
