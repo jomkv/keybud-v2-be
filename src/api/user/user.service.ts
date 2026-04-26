@@ -1,16 +1,23 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { Prisma, User, UserFollow } from '@prisma/client';
+import { NotificationType, Prisma, User, UserFollow } from '@prisma/client';
 import { AuthInput } from 'src/shared/types/auth';
 import { PopulatedStatus, StatusService } from '../status/status.service';
+import { NotificationService } from '../notification/notification.service';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly statusService: StatusService,
+    private readonly notificationService: NotificationService,
   ) {}
 
   private getUserQueryInclude(): Prisma.UserInclude {
@@ -102,16 +109,38 @@ export class UserService {
       throw new BadRequestException('Invalid action');
     }
 
-    await this.prismaService.userFollow.create({
-      data: {
-        followerUserId: followerId,
-        followingUserId: followingId,
-      },
-    });
+    try {
+      return await this.prismaService.$transaction(async (tx) => {
+        await tx.userFollow.create({
+          data: {
+            followerUserId: followerId,
+            followingUserId: followingId,
+          },
+        });
 
-    return {
-      message: `User #${followingId} Followed`,
-    };
+        await this.notificationService.create(
+          {
+            recipientId: followingId,
+            senderId: followerId,
+            type: NotificationType.USER_FOLLOW,
+          },
+          tx,
+        );
+
+        return {
+          message: `User #${followingId} Followed`,
+        };
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2025' // Record not found
+      ) {
+        throw new NotFoundException(`User with ID ${followingId} not found`);
+      }
+
+      throw error;
+    }
   }
 
   async unfollow(followerId: number, followingId: number) {
@@ -126,15 +155,26 @@ export class UserService {
       throw new BadRequestException('Invalid action');
     }
 
-    await this.prismaService.userFollow.delete({
-      where: {
-        id: existingFollow.id,
-      },
-    });
+    return await this.prismaService.$transaction(async (tx) => {
+      await this.prismaService.userFollow.delete({
+        where: {
+          id: existingFollow.id,
+        },
+      });
 
-    return {
-      message: `User #${followingId} Unfollowed'`,
-    };
+      await this.notificationService.deleteIfExisting(
+        {
+          recipientId: followingId,
+          senderId: followerId,
+          type: NotificationType.USER_FOLLOW,
+        },
+        tx,
+      );
+
+      return {
+        message: `User #${followingId} Unfollowed'`,
+      };
+    });
   }
 
   getUserStats(userId: number) {

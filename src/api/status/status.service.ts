@@ -450,7 +450,27 @@ export class StatusService {
             title: createStatusDto.title,
             description: createStatusDto.description,
           },
+          include: {
+            parent: {
+              select: {
+                userId: true,
+              },
+            },
+          },
         });
+
+        // If new status is a comment, create notif
+        if (status.parent) {
+          await this.notificationService.create(
+            {
+              recipientId: status.parent.userId,
+              senderId: userId,
+              type: NotificationType.STATUS_COMMENT,
+              statusId: status.id,
+            },
+            tx,
+          );
+        }
 
         // Immediately finish if no attachments
         if (!attachments || attachments.length === 0) {
@@ -760,11 +780,32 @@ export class StatusService {
     }
 
     try {
-      return await this.prismaService.statusRepost.create({
-        data: {
-          userId: userId,
-          statusId: statusId,
-        },
+      return await this.prismaService.$transaction(async (tx) => {
+        const newStatusRepost = await tx.statusRepost.create({
+          data: {
+            userId: userId,
+            statusId: statusId,
+          },
+          include: {
+            status: {
+              select: {
+                userId: true,
+              },
+            },
+          },
+        });
+
+        await this.notificationService.create(
+          {
+            recipientId: newStatusRepost.status.userId,
+            senderId: userId,
+            type: NotificationType.STATUS_REPOST,
+            statusId: statusId,
+          },
+          tx,
+        );
+
+        return newStatusRepost;
       });
     } catch (error) {
       if (
@@ -792,10 +833,31 @@ export class StatusService {
       );
     }
 
-    return await this.prismaService.statusRepost.delete({
-      where: {
-        id: existingRepost.id,
-      },
+    return await this.prismaService.$transaction(async (tx) => {
+      const deletedStatusRepost = await this.prismaService.statusRepost.delete({
+        where: {
+          id: existingRepost.id,
+        },
+        include: {
+          status: {
+            select: {
+              userId: true,
+            },
+          },
+        },
+      });
+
+      await this.notificationService.deleteIfExisting(
+        {
+          recipientId: deletedStatusRepost.status.userId,
+          senderId: deletedStatusRepost.userId,
+          type: NotificationType.STATUS_REPOST,
+          statusId: statusId,
+        },
+        tx,
+      );
+
+      return deletedStatusRepost;
     });
   }
 }
