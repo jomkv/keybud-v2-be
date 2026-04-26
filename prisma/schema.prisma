@@ -169,7 +169,7 @@ model Notification {
   // Relations
   recipient User    @relation("ReceivedNotifications", fields: [recipientId], references: [id])
   sender    User    @relation("SentNotifications", fields: [senderId], references: [id])
-  status    Status? @relation(fields: [statusId], references: [id])
+  status    Status? @relation(fields: [statusId], references: [id], onDelete: Cascade)
 }
 
 enum NotificationType {
